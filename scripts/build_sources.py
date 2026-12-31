@@ -402,7 +402,7 @@ def page_html(cards: list[dict], title: str, lead: str) -> str:
   <button type="button" class="seg active" data-scope="all" aria-pressed="true">全部（含 HTTP）</button>
   <button type="button" class="seg" data-scope="https" aria-pressed="false">仅 HTTPS</button>
 </div>
-<p class="hint">「仅 HTTPS」只导入 HTTPS 源，跳过 <code>http://</code> 的源；这些源在「阅读」里也能正常用，只是安全性稍低。</p>
+<p class="hint">「仅 HTTPS」对本页列出的书源生效：只导入书源地址以 <code>https://</code> 开头的书源，地址以 <code>http://</code> 开头的会被跳过。被跳过的书源在「阅读」里也能正常用，只是安全性稍低。</p>
 {"".join(blocks)}
 <noscript><p class="note">当前浏览器禁用了脚本，上面显示的是全量版相对路径。请把本页地址里的
 <code>import/xxx.html</code> 换成 <code>sources/xxx.json</code> 得到完整地址，
@@ -413,7 +413,7 @@ def page_html(cards: list[dict], title: str, lead: str) -> str:
     <li><b>在微信 / QQ 里打开的：</b>点右上角「···」→「在浏览器打开」，再点一次。</li>
     <li><b>还没装「阅读」：</b>先去 <a href="{LEGADO_REPO}">Legado 仓库</a> 挑一个版本装好，再回来点。</li>
   </ul>
-  <p class="help-alt">都不行的话，复制卡片里的地址，到 App 的「网络导入」粘贴。</p>
+  <p class="help-alt">都不行的话，复制卡片里的书源地址，到 App 的「网络导入」粘贴。</p>
 </div>
 <script>
 {PAGE_JS}
