@@ -3,7 +3,7 @@
 > 个人整理，只做链接汇总。`sources/` 下是两份筛过的小说书源。
 
 <!-- STATS:BEGIN -->
-**数据生成 2027-01-01** ｜ 2 份书源 ｜ 小说书源 233 + 388 条 ｜ 按地址去重后 531 条（HTTPS 275 · 明文 `http://` 256，48.2%）｜ 合计 4.4 MB
+**数据生成 2027-01-01** ｜ 2 份书源 ｜ 小说书源 233 + 388 条 ｜ 按地址去重后 531 条（其中 HTTPS 275 条）｜ 合计 4.4 MB
 <!-- STATS:END -->
 
 <p align="center"><a href="https://github.com/liufuyou/read">⭐️star 支持，感谢！</a></p>
@@ -58,7 +58,7 @@ https://raw.githubusercontent.com/liufuyou/read/main/sources/yck-novel.json
 https://cdn.jsdelivr.net/gh/liufuyou/read@main/sources/yck-novel.json
 ```
 
-只要 HTTPS 的（159 条）：<https://raw.githubusercontent.com/liufuyou/read/main/sources/yck-novel-https.json>
+只要 HTTPS 的（159 条）：<https://raw.githubusercontent.com/liufuyou/read/main/sources/yck-novel-https.json> · 镜像：<https://cdn.jsdelivr.net/gh/liufuyou/read@main/sources/yck-novel-https.json>
 
 ### Yiove 星辰整理书源合集 · 388 条
 
@@ -72,7 +72,7 @@ https://raw.githubusercontent.com/liufuyou/read/main/sources/yiove-novel.json
 https://cdn.jsdelivr.net/gh/liufuyou/read@main/sources/yiove-novel.json
 ```
 
-只要 HTTPS 的（167 条）：<https://raw.githubusercontent.com/liufuyou/read/main/sources/yiove-novel-https.json>
+只要 HTTPS 的（167 条）：<https://raw.githubusercontent.com/liufuyou/read/main/sources/yiove-novel-https.json> · 镜像：<https://cdn.jsdelivr.net/gh/liufuyou/read@main/sources/yiove-novel-https.json>
 
 ## 书源来源
 

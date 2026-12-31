@@ -548,8 +548,7 @@ def stats_line(manifest: dict) -> str:
     return (
         f"**数据生成 {manifest['generated']}** ｜ {s['files']} 份书源 ｜ "
         f"小说书源 {counts} 条 ｜ 按地址去重后 {s['unique_url']} 条"
-        f"（HTTPS {s['unique_https']} · 明文 `http://` {s['unique_http']}，"
-        f"{s['unique_http_percent']:.1f}%）｜ 合计 {s['size']}"
+        f"（其中 HTTPS {s['unique_https']} 条）｜ 合计 {s['size']}"
     )
 
 
