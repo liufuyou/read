@@ -19,11 +19,23 @@ a.go{display:block;text-align:center;padding:13px;border-radius:9px;background:v
 text-decoration:none;font-weight:600}
 a.go:active{opacity:.8}
 .fallback{margin-top:12px;font-size:13px;color:var(--dim)}
+.fallback p{margin:0}
+.copy{margin-top:8px;padding:8px 12px;border:1px solid var(--bd);border-radius:7px;background:var(--bg);
+color:var(--fg);font:inherit;font-size:13px;cursor:pointer}
+.copy:active{opacity:.8}
 code{display:block;margin-top:6px;padding:9px 10px;border:1px solid var(--bd);border-radius:7px;
 background:var(--bg);font-size:12px;word-break:break-all;color:var(--fg)}
 .note{margin-top:24px;font-size:13px;color:var(--dim)}
 .note b{color:var(--fg)}
 .note code{display:inline;margin:0;padding:1px 4px;font-size:12px}
+.help{margin-top:20px;padding:14px 16px;border:1px solid var(--bd);border-left:4px solid var(--acc);
+border-radius:10px;background:var(--card);color:var(--fg)}
+.help-title{margin:0 0 6px;font-size:15px;font-weight:600}
+.help-title span{margin-left:6px;font-size:13px;font-weight:400;color:var(--dim)}
+.help ul{margin:0;padding-left:18px;font-size:14px}
+.help li{margin:4px 0}
+.help a{color:var(--acc)}
+.help-alt{margin:8px 0 0;font-size:13px;color:var(--dim)}
 </style>
 </head>
 <body>
@@ -31,20 +43,53 @@ background:var(--bg);font-size:12px;word-break:break-all;color:var(--fg)}
 <p class="lead">这一页只有这一份书源。</p>
 <div class="card">
   <h2>YCK 书单（墨辰整理系列 7.1）</h2>
-  <p class="meta">254 条 · 2.8 MB · 仅小说</p>
+  <p class="meta">233 条 · 2.5 MB · 仅小说</p>
   <a class="go" href="#" data-src="../sources/yck-novel.json">一键导入「阅读」</a>
-  <p class="fallback">按钮没反应就复制下面这条，去 App 里网络导入：<code data-src="../sources/yck-novel.json">../sources/yck-novel.json</code></p>
+  <div class="fallback">
+    <p>按钮没反应就复制下面这条，去 App 里网络导入：</p>
+    <code data-src="../sources/yck-novel.json">../sources/yck-novel.json</code>
+    <button type="button" class="copy">复制地址</button>
+  </div>
 </div>
 <noscript><p class="note">当前浏览器禁用了脚本，上面显示的是相对路径。请把本页地址里的
 <code>import/xxx.html</code> 换成 <code>sources/xxx.json</code> 得到完整地址，
 或直接复制 README 里给出的 raw 地址。</p></noscript>
-<p class="note"><b>按钮是灰色或点了没反应？</b>微信、QQ 等内置浏览器会拦截 App 唤起链接，
-请点右上角「在浏览器打开」再试。没有装「阅读」的话，先去
-<a href="https://github.com/liufuyou/read#第三方版本">版本对照</a>里挑一个装。</p>
+<div class="help" role="note">
+  <p class="help-title">按钮点了没反应？<span>多半是这两种情况</span></p>
+  <ul>
+    <li><b>在微信 / QQ 里打开的：</b>点右上角「···」→「在浏览器打开」，再点一次。</li>
+    <li><b>还没装「阅读」：</b>先去 <a href="https://github.com/liufuyou/Legado">Legado 仓库</a> 挑一个版本装好，再回来点。</li>
+  </ul>
+  <p class="help-alt">都不行的话，复制卡片里的地址，到 App 的「网络导入」粘贴。</p>
+</div>
 <script>
+
 // 深链 src 必须写完整地址，按当前页面位置实时算，页面部署到哪都能用
 (function () {
   var q = location.search;
+
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise(function (resolve, reject) {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-1000px';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        if (document.execCommand('copy')) resolve();
+        else reject(new Error('copy failed'));
+      } catch (err) {
+        reject(err);
+      }
+      document.body.removeChild(ta);
+    });
+  }
+
   document.querySelectorAll('[data-src]').forEach(function (el) {
     var abs = new URL(el.dataset.src, document.baseURI);
     if (q && !abs.search) abs.search = q;
@@ -55,7 +100,22 @@ background:var(--bg);font-size:12px;word-break:break-all;color:var(--fg)}
       el.textContent = href;
     }
   });
+
+  document.querySelectorAll('button.copy').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var code = btn.parentNode.querySelector('code');
+      if (!code) return;
+      copyText(code.textContent).then(function () {
+        btn.textContent = '已复制';
+        setTimeout(function () { btn.textContent = '复制地址'; }, 1500);
+      }, function () {
+        btn.textContent = '复制失败，请长按选中';
+        setTimeout(function () { btn.textContent = '复制地址'; }, 2500);
+      });
+    });
+  });
 })();
+
 </script>
 </body>
 </html>

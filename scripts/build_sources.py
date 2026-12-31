@@ -3,9 +3,9 @@
 """从上游书单里筛出小说书源，清洗、校验后输出可直接导入「阅读」的 JSON。
 
 用法:
-    python scripts/build_sources.py                抓取、清洗、校验、生成导入页并同步 README 统计
+    python scripts/build_sources.py                抓取、清洗、校验、生成导入页并同步 README 统计（按地址去重）
     python scripts/build_sources.py --check        只校验仓库已有文件，不联网
-    python scripts/build_sources.py --dedupe-url   同一地址只保留第一条（默认按 地址 + 名字 去重）
+    python scripts/build_sources.py --dedupe-name  按 地址 + 名字 去重，保留同址不同名的条目
 
 要求 Python 3.10+，只用标准库。
 """
@@ -48,6 +48,9 @@ SOURCES = [
 # README 里被自动同步的统计区块标记
 STATS_BEGIN = "<!-- STATS:BEGIN -->"
 STATS_END = "<!-- STATS:END -->"
+
+# 版本对照独立放在另一个仓库，导入页和 README 都指向它
+LEGADO_REPO = "https://github.com/liufuyou/Legado"
 
 FETCH_TIMEOUT = 90
 FETCH_ATTEMPTS = 2
@@ -309,11 +312,23 @@ a.go{display:block;text-align:center;padding:13px;border-radius:9px;background:v
 text-decoration:none;font-weight:600}
 a.go:active{opacity:.8}
 .fallback{margin-top:12px;font-size:13px;color:var(--dim)}
+.fallback p{margin:0}
+.copy{margin-top:8px;padding:8px 12px;border:1px solid var(--bd);border-radius:7px;background:var(--bg);
+color:var(--fg);font:inherit;font-size:13px;cursor:pointer}
+.copy:active{opacity:.8}
 code{display:block;margin-top:6px;padding:9px 10px;border:1px solid var(--bd);border-radius:7px;
 background:var(--bg);font-size:12px;word-break:break-all;color:var(--fg)}
 .note{margin-top:24px;font-size:13px;color:var(--dim)}
 .note b{color:var(--fg)}
 .note code{display:inline;margin:0;padding:1px 4px;font-size:12px}
+.help{margin-top:20px;padding:14px 16px;border:1px solid var(--bd);border-left:4px solid var(--acc);
+border-radius:10px;background:var(--card);color:var(--fg)}
+.help-title{margin:0 0 6px;font-size:15px;font-weight:600}
+.help-title span{margin-left:6px;font-size:13px;font-weight:400;color:var(--dim)}
+.help ul{margin:0;padding-left:18px;font-size:14px}
+.help li{margin:4px 0}
+.help a{color:var(--acc)}
+.help-alt{margin:8px 0 0;font-size:13px;color:var(--dim)}
 """
 
 
@@ -330,8 +345,11 @@ def page_html(cards: list[dict], title: str, lead: str) -> str:
             f'  <h2>{esc(c["title"])}</h2>\n'
             f'  <p class="meta">{esc(c["count"])} 条 · {esc(c["size"])} · 仅小说</p>\n'
             f'  <a class="go" href="#" data-src="{rel}">一键导入「阅读」</a>\n'
-            f'  <p class="fallback">按钮没反应就复制下面这条，去 App 里网络导入：'
-            f'<code data-src="{rel}">{rel}</code></p>\n'
+            f'  <div class="fallback">\n'
+            f'    <p>按钮没反应就复制下面这条，去 App 里网络导入：</p>\n'
+            f'    <code data-src="{rel}">{rel}</code>\n'
+            f'    <button type="button" class="copy">复制地址</button>\n'
+            f'  </div>\n'
             f'</div>'
         )
     return f"""<!doctype html>
@@ -349,27 +367,74 @@ def page_html(cards: list[dict], title: str, lead: str) -> str:
 <noscript><p class="note">当前浏览器禁用了脚本，上面显示的是相对路径。请把本页地址里的
 <code>import/xxx.html</code> 换成 <code>sources/xxx.json</code> 得到完整地址，
 或直接复制 README 里给出的 raw 地址。</p></noscript>
-<p class="note"><b>按钮是灰色或点了没反应？</b>微信、QQ 等内置浏览器会拦截 App 唤起链接，
-请点右上角「在浏览器打开」再试。没有装「阅读」的话，先去
-<a href="https://github.com/liufuyou/read#第三方版本">版本对照</a>里挑一个装。</p>
+<div class="help" role="note">
+  <p class="help-title">按钮点了没反应？<span>多半是这两种情况</span></p>
+  <ul>
+    <li><b>在微信 / QQ 里打开的：</b>点右上角「···」→「在浏览器打开」，再点一次。</li>
+    <li><b>还没装「阅读」：</b>先去 <a href="{LEGADO_REPO}">Legado 仓库</a> 挑一个版本装好，再回来点。</li>
+  </ul>
+  <p class="help-alt">都不行的话，复制卡片里的地址，到 App 的「网络导入」粘贴。</p>
+</div>
 <script>
-// 深链 src 必须写完整地址，按当前页面位置实时算，页面部署到哪都能用
-(function () {{
-  var q = location.search;
-  document.querySelectorAll('[data-src]').forEach(function (el) {{
-    var abs = new URL(el.dataset.src, document.baseURI);
-    if (q && !abs.search) abs.search = q;
-    var href = abs.href;
-    if (el.tagName === 'A') {{
-      el.href = 'legado://import/bookSource?src=' + encodeURIComponent(href);
-    }} else {{
-      el.textContent = href;
-    }}
-  }});
-}})();
+{PAGE_JS}
 </script>
 </body>
 </html>
+"""
+
+
+PAGE_JS = """
+// 深链 src 必须写完整地址，按当前页面位置实时算，页面部署到哪都能用
+(function () {
+  var q = location.search;
+
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise(function (resolve, reject) {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-1000px';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        if (document.execCommand('copy')) resolve();
+        else reject(new Error('copy failed'));
+      } catch (err) {
+        reject(err);
+      }
+      document.body.removeChild(ta);
+    });
+  }
+
+  document.querySelectorAll('[data-src]').forEach(function (el) {
+    var abs = new URL(el.dataset.src, document.baseURI);
+    if (q && !abs.search) abs.search = q;
+    var href = abs.href;
+    if (el.tagName === 'A') {
+      el.href = 'legado://import/bookSource?src=' + encodeURIComponent(href);
+    } else {
+      el.textContent = href;
+    }
+  });
+
+  document.querySelectorAll('button.copy').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var code = btn.parentNode.querySelector('code');
+      if (!code) return;
+      copyText(code.textContent).then(function () {
+        btn.textContent = '已复制';
+        setTimeout(function () { btn.textContent = '复制地址'; }, 1500);
+      }, function () {
+        btn.textContent = '复制失败，请长按选中';
+        setTimeout(function () { btn.textContent = '复制地址'; }, 2500);
+      });
+    });
+  });
+})();
 """
 
 
@@ -409,7 +474,7 @@ def stats_line(manifest: dict) -> str:
     counts = " + ".join(str(item["count"]) for item in manifest["files"])
     return (
         f"**数据生成 {manifest['generated']}** ｜ {s['files']} 份书源 ｜ "
-        f"小说书源 {counts} 条 ｜ 合并且去重后 {s['unique_url_name']} 条 ｜ "
+        f"小说书源 {counts} 条 ｜ 按地址去重后 {s['unique_url']} 条 ｜ "
         f"合计 {s['size']} ｜ 其中明文 `http://` {s['http_count']} 条（{s['http_percent']:.1f}%）"
     )
 
@@ -573,7 +638,7 @@ def check_repo() -> list[str]:
 
 # ---------- 主流程 ----------
 
-def build(dedupe_url: bool = False) -> int:
+def build(dedupe_url: bool = True) -> int:
     fetched = []
     for filename, url, title in SOURCES:
         try:
@@ -664,9 +729,14 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         "--check", action="store_true", help="只校验仓库已有文件，不联网"
     )
     parser.add_argument(
+        "--dedupe-name",
+        action="store_true",
+        help="按 地址 + 名字 去重，保留同址不同名的条目（默认按地址去重）",
+    )
+    parser.add_argument(
         "--dedupe-url",
         action="store_true",
-        help="同一地址只保留第一条（默认按 地址 + 名字 去重）；--check 时以 manifest 记录的为准",
+        help="按地址去重（默认行为，保留该参数只为兼容旧命令）",
     )
     return parser.parse_args(argv)
 
@@ -690,7 +760,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     OUT_DIR.mkdir(exist_ok=True)
-    return build(args.dedupe_url)
+    return build(not args.dedupe_name)
 
 
 if __name__ == "__main__":

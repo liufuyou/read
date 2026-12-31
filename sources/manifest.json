@@ -1,16 +1,16 @@
 {
   "generated": "2027-01-01",
-  "dedupe": "url+name",
+  "dedupe": "url",
   "files": [
     {
       "name": "yck-novel.json",
       "title": "YCK 书单（墨辰整理系列 7.1）",
       "upstream": "https://www.yck2026.fun/yuedu/shuyuans/json/id/1067.json",
-      "count": 254,
-      "bytes": 2884365,
-      "size": "2.8 MB",
-      "sha256": "4df15648e00580e9d14665ae4d12f3c4589b40c22c7289e839a677e7169746ac",
-      "http_count": 77,
+      "count": 233,
+      "bytes": 2600577,
+      "size": "2.5 MB",
+      "sha256": "f81d6c85fa6d0e55b6ad08200c2846db6745522fd540d0ab4eccfd849a60a8b6",
+      "http_count": 74,
       "upstream_count": 459,
       "novel_count": 290
     },
@@ -18,24 +18,24 @@
       "name": "yiove-novel.json",
       "title": "Yiove 星辰整理书源合集",
       "upstream": "https://shuyuan-api.yiove.com/import/book-source-collection/f3f55c6e-723b-4055-b254-124c9d88c5cb",
-      "count": 586,
-      "bytes": 2828937,
-      "size": "2.7 MB",
-      "sha256": "06b7d8f5059e08e2df81510d279a2e82d61ff4efc254df343c01a104d7ab400b",
-      "http_count": 336,
+      "count": 388,
+      "bytes": 2018064,
+      "size": "1.9 MB",
+      "sha256": "31bd4556c0d9f4e76c9b098f39c048544b7bb3cfc270b38423d65c53f6ea14a9",
+      "http_count": 221,
       "upstream_count": 970,
       "novel_count": 869
     }
   ],
   "summary": {
     "files": 2,
-    "count": 840,
-    "unique_url_name": 750,
+    "count": 621,
+    "unique_url_name": 558,
     "unique_url": 531,
-    "bytes": 5713302,
-    "size": "5.4 MB",
-    "http_count": 413,
-    "https_count": 427,
-    "http_percent": 49.2
+    "bytes": 4618641,
+    "size": "4.4 MB",
+    "http_count": 295,
+    "https_count": 326,
+    "http_percent": 47.5
   }
 }

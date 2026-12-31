@@ -2,50 +2,35 @@
 
 > 个人整理，只做链接汇总。`sources/` 下是两份筛过的小说书源。
 
-**最后核验 2026-11-05** ｜ 4 组来源，主入口 22 条 / 163 KB
-
 <!-- STATS:BEGIN -->
-**数据生成 2027-01-01** ｜ 2 份书源 ｜ 小说书源 254 + 586 条 ｜ 合并且去重后 750 条 ｜ 合计 5.4 MB ｜ 其中明文 `http://` 413 条（49.2%）
+**数据生成 2027-01-01** ｜ 2 份书源 ｜ 小说书源 233 + 388 条 ｜ 按地址去重后 531 条 ｜ 合计 4.4 MB ｜ 其中明文 `http://` 295 条（47.5%）
 <!-- STATS:END -->
 
 <p align="center"><a href="https://github.com/liufuyou/read">⭐️star 支持，感谢！</a></p>
 
-**目录**：[关于阅读（Legado）App 本身](#关于阅读legadoapp-本身) · [第三方版本](#第三方版本) · [怎么导入](#怎么导入) · [小说书源](#小说书源) · [书源来源](#书源来源) · [大灰狼](#大灰狼原仓库已失效自担风险) · [TTS 语音](#tts-语音) · [安全提示](#安全提示) · [常见问题](#常见问题) · [免责声明与许可](#免责声明与许可)
+**目录**：[关于阅读（Legado）App 本身](#关于阅读legadoapp-本身) · [第三方版本](#第三方版本) · [怎么导入](#怎么导入) · [小说书源](#小说书源) · [书源来源](#书源来源) · [TTS 语音](#tts-语音) · [安全提示](#安全提示) · [常见问题](#常见问题) · [免责声明与许可](#免责声明与许可)
 
 ## 关于阅读（Legado）App 本身
 
 原仓库 `gedoor/legado` 已在 2026 年清空：代码、发行版、标签全删，只留一份公告。作者称项目涉及侵权、已承担相应法律责任，并劝停止传播。
 
-本页不提供安装包，下面只列各分支自己的发布页。这些包都是重新签名的，装之前先看「装之前要知道的三件事」。
+本页不提供安装包，各分支的发布页和版本对照都在 [Legado 版本清单](https://github.com/liufuyou/Legado)。这些包都是重新签名的，装之前先看那边的「装之前要知道的三件事」。
 
 ## 第三方版本
 
-官方停了之后，这些分支还在更新。按自己的情况挑一个就行，不用全看。
+官方停更后由社区分支接手，常用的三个：
+
+| 版本 | 平台 | 适合谁 |
+|---|---|---|
+| [legado-with-MD3](https://github.com/HapeLee/legado-with-MD3/releases) | Android | 想试新界面、又不想动原版数据 |
+| [LegadoTeam](https://github.com/LegadoTeam/legado/releases) | Android | 只想继续用原来那个样子 |
+| [legado-Harmony](https://github.com/mgz0227/legado-Harmony/releases) | 鸿蒙 | 鸿蒙设备，没有第二个选择 |
+
+其余分支（legadoT、huajideshutiao、legado-E、Legado-Tauri）的最新版本、是否还在发版、各包怎么选，都在 [Legado 版本清单](https://github.com/liufuyou/Legado)。
 
 **这些包由各自作者负责**，本页只列地址，不为安全性、可用性背书。
 
-<details>
-<summary>展开：7 个版本对照表、装之前要知道的三件事</summary>
-
-| 版本 | 平台 | 最近更新 | 适合谁 |
-|---|---|---|---|
-| [legado-with-MD3](https://github.com/HapeLee/legado-with-MD3/releases) | Android | 3.26.23 / 2026-11-04 | 想试新界面，又不想动原版数据的人 |
-| [LegadoTeam](https://github.com/LegadoTeam/legado/releases) | Android | 2026-11-02 | 只想继续用原来那个样子 |
-| [legado-Harmony](https://github.com/mgz0227/legado-Harmony) | 鸿蒙 | V1.0.6.218 / 2026-10-26 | 鸿蒙设备，没有第二个选择 |
-| [Legado-Tauri](https://github.com/LegadoTeam/Legado-Tauri-Release) | Win / macOS / Linux | 持续 | 想在电脑上看 |
-| [legado-E（Sigma）](https://github.com/Luoyacheng/legado-E/releases) | Android | 停在 2026-08-01 | 想试另一条路线，能接受三个月没更新 |
-| [legadoT](https://github.com/skybbk1001/legadoT/releases) | Android | 2026-10-28 | 需要书架定时自动更新 |
-| [huajideshutiao](https://github.com/huajideshutiao/legado/releases) | Android / 多平台开发中 | 2026-11-02 | 关注跨平台进展，不当主力用 |
-
-**MD3 那个怎么选包**：`core` 是基础包，云端 OCR 能用；`comic` 内置本地 OCR 和擦字，体积大不少。手机基本都拿 `arm64-v8a`，除非设备很老。
-
-**装之前要知道的三件事**
-
-1. **多数分支沿用 `io.legado.app` 这个包名**，签名不同，覆盖安装会失败，只能先卸载。书源、书架、阅读进度会一起没——换之前先在旧版里导出备份。
-2. **MD3 是例外**，包名是 `io.legato.kazusa`，可以和原版并存。装上去用几天不合适就删，原版数据一点没动。想稳妥试，就走这条。
-3. **没法验证包和源码是不是一回事**。这些仓库都开源，但你装的那个 APK 是不是它编出来的，除非自己编译，否则无从核对。所以只从上面这些仓库的 Releases 拿，别用来路不明的网盘包。
-
-</details>
+装之前先看[换版本前要知道的事](https://github.com/liufuyou/Legado#装之前要知道的三件事)：同包名换版本要先卸载，先备份。
 
 如果你已经在用某个版本，下面的书源照样能导，导入方式和数据格式都没变。
 
@@ -55,13 +40,13 @@
 
 也可以手动导：App 右下角「我的」→「书源管理」→ 右上角「⋮」→「网络导入」→ 粘贴下面的地址 →「确定」。
 
-重复导入不要紧，App 会自动合并去重。两份各自独立，要哪份导哪份。
+重复导入不要紧，App 会自动合并去重。两份各自独立，要哪份导哪份；两份都导时同一地址只会留一条，去重后的总数见页首统计。
 
 ## 小说书源
 
 只有小说，不含漫画、听书、影视。
 
-### YCK 书单（墨辰整理系列 7.1）· 254 条
+### YCK 书单（墨辰整理系列 7.1）· 233 条
 
 ```text
 https://raw.githubusercontent.com/liufuyou/read/main/sources/yck-novel.json
@@ -73,7 +58,7 @@ https://raw.githubusercontent.com/liufuyou/read/main/sources/yck-novel.json
 https://cdn.jsdelivr.net/gh/liufuyou/read@main/sources/yck-novel.json
 ```
 
-### Yiove 星辰整理书源合集 · 586 条
+### Yiove 星辰整理书源合集 · 388 条
 
 ```text
 https://raw.githubusercontent.com/liufuyou/read/main/sources/yiove-novel.json
@@ -92,7 +77,7 @@ https://cdn.jsdelivr.net/gh/liufuyou/read@main/sources/yiove-novel.json
 | [XIU2/Yuedu](#xiu2-书源) | 书源 | 22 条 / 163 KB | 条数最少，导入最快 |
 | [Yiove](#yiove-书源仓库) | 书源仓库 | 合集 970 条 | 站点形式，自己挑；也有现成合集 |
 | [YckCeo](#yckceo源仓库) | 书源站 | 站方称 5000+ | 域名常换，另有一个发布页 |
-| [大灰狼](#大灰狼原仓库已失效自担风险) | 书源 / 净化规则 | 规则 26 条；书源约 2,973 条 | 原仓库已被 GitHub 屏蔽，风险自担 |
+| [大灰狼](#大灰狼原仓库已屏蔽风险自担) | 净化规则 | 26 条 | 原仓库已被 GitHub 屏蔽，风险自担 |
 
 ### XIU2 书源
 
@@ -109,7 +94,7 @@ https://gh.catmak.name/https://raw.githubusercontent.com/XIU2/Yuedu/master/shuyu
 https://cdn.gh-proxy.org/https://raw.githubusercontent.com/XIU2/Yuedu/master/shuyuan
 ```
 
-作者 [XIU2/Yuedu](https://github.com/XIU2/Yuedu)（GPL-3.0）。2026-11-05 实测 6 个地址全通、大小一致。
+作者 [XIU2/Yuedu](https://github.com/XIU2/Yuedu)（GPL-3.0）。6 个地址实测全通、大小一致。
 
 - 后 3 条是第三方加速代理，代理方能看到你请求了什么.
 - 22 条里有 3 条是 `http://`，Android 9 起会因明文流量限制失败
@@ -129,40 +114,15 @@ https://cdn.gh-proxy.org/https://raw.githubusercontent.com/XIU2/Yuedu/master/shu
 
 发布页：<https://yckceo.vip/> —— 换域名时从这里找回入口。**收藏发布页，别收藏具体地址**，地址会变，发布页不会。
 
-## 大灰狼（原仓库已失效，自担风险）
+### 大灰狼（原仓库已屏蔽，风险自担）
 
-原仓库 `shidahuilang/shuyuan` 在 2026-03-10 被 GitHub 以违反服务条款为由屏蔽，原来两个 raw 链接现在都是 404。网上流传的旧地址别再用了。
-
-作者另开了备份仓：<https://github.com/shidahuilang/shuyuan-bak>（GPL-3.0）。
-
-**净化规则**（30 KB / 26 条，导入很快，建议先试这个）：
+原仓库 `shidahuilang/shuyuan` 已被 GitHub 以违反服务条款为由屏蔽，现由[备份仓](https://github.com/shidahuilang/shuyuan-bak)接手更新（GPL-3.0）。本页只收它的一份净化规则：
 
 ```text
 https://raw.githubusercontent.com/shidahuilang/shuyuan-bak/main/jinghua.json
 ```
 
-**说明文档**：
-
-```text
-https://github.com/shidahuilang/shuyuan-bak/blob/main/doc.md
-```
-
-**完整书源包**（16.1 MB / 约 2,973 条）：
-
-<details>
-<summary>展开看地址（导入要等几分钟，且成功率不高，先读下面的说明）</summary>
-
-```text
-https://raw.githubusercontent.com/shidahuilang/shuyuan-bak/main/good.json
-```
-
-这个包里有 10,301 处 `http://` 地址，Android 9 以上会直接失败；低端机上导入和搜索都会明显变慢。
-
-原仓库是因 ToS 被屏蔽的。求稳就用 XIU2 那 22 条。
-
-</details>
-
-> 备份仓里还放了安装包之类的文件，本索引只用其中的书源和规则。安装包一律不要装——来源不明，也不需要。
+说明文档：<https://github.com/shidahuilang/shuyuan-bak/blob/main/doc.md>
 
 ## TTS 语音
 
@@ -186,7 +146,7 @@ https://raw.githubusercontent.com/shidahuilang/shuyuan-bak/main/good.json
 换上面另一个镜像地址；确认地址以 `https://` 开头；部分网络环境需要自备代理。二维码导入失败时，改用分享页下载文件再本地导入。
 
 **导入很慢 / 卡住？**
-大包（16 MB 那种）在手机上确实要等。XIU2 那份只有 163 KB，几乎瞬间完成。
+大包在手机上确实要等，几百条那份也要几秒到十几秒；XIU2 那份只有 163 KB，几乎瞬间完成。
 
 **重复导入会不会越来越多？**
 不会，App 会合并去重。
@@ -203,6 +163,6 @@ https://raw.githubusercontent.com/shidahuilang/shuyuan-bak/main/good.json
 
 ---
 
-最后核验：2026-11-05。发现链接失效，欢迎开 Issue。
+发现链接失效或书源用不了，欢迎开 Issue。
 
 <a href="https://star-history.com/#liufuyou/read&Date"><img src="https://api.star-history.com/svg?repos=liufuyou/read&type=Date&legend=top-left" alt="star history" width="620"></a>
