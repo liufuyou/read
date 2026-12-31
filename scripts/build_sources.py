@@ -3,16 +3,23 @@
 """从上游书单里筛出小说书源，清洗、校验后输出可直接导入「阅读」的 JSON。
 
 用法:
-    python scripts/build_sources.py            抓取、清洗、校验、生成导入页
-    python scripts/build_sources.py --check    只校验已有文件，不联网
+    python scripts/build_sources.py                抓取、清洗、校验、生成导入页并同步 README 统计
+    python scripts/build_sources.py --check        只校验仓库已有文件，不联网
+    python scripts/build_sources.py --dedupe-url   同一地址只保留第一条（默认按 地址 + 名字 去重）
+
+要求 Python 3.10+，只用标准库。
 """
 
 from __future__ import annotations
 
+import argparse
 import hashlib
+import html
 import json
+import os
 import re
 import sys
+import time
 import urllib.parse
 import urllib.request
 from datetime import date
@@ -21,13 +28,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = ROOT / "sources"
 PAGE_DIR = ROOT / "import"
+README_PATH = ROOT / "README.md"
 
 # 文件名 → (上游书单地址, 展示名)
 SOURCES = [
     (
         "yck-novel.json",
         "https://www.yck2026.fun/yuedu/shuyuans/json/id/1067.json",
-        "YCK 书单 1067（墨辰整理系列 7.1）",
+        "YCK 书单（墨辰整理系列 7.1）",
     ),
     (
         "yiove-novel.json",
@@ -37,20 +45,56 @@ SOURCES = [
     ),
 ]
 
+# README 里被自动同步的统计区块标记
+STATS_BEGIN = "<!-- STATS:BEGIN -->"
+STATS_END = "<!-- STATS:END -->"
+
+FETCH_TIMEOUT = 90
+FETCH_ATTEMPTS = 2
+
+# manifest 每个文件条目必须具备的字段
+REQUIRED_FILE_KEYS = (
+    "name",
+    "title",
+    "upstream",
+    "count",
+    "bytes",
+    "size",
+    "sha256",
+    "http_count",
+    "upstream_count",
+    "novel_count",
+)
 
 
 # ---------- 抓取 ----------
 
-def fetch(url: str) -> list:
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+def fetch(url: str, attempts: int = FETCH_ATTEMPTS) -> list:
+    """拉取上游书单，要求顶层是数组；网络抖动时重试一次。"""
+    last: Exception | None = None
+    for attempt in range(1, attempts + 1):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=FETCH_TIMEOUT) as resp:
+                raw = resp.read().decode("utf-8")
+            data = json.loads(raw)
+            if not isinstance(data, list):
+                raise ValueError(f"上游返回的 JSON 不是数组（{type(data).__name__}）")
+            return data
+        except Exception as exc:
+            last = exc
+            if attempt < attempts:
+                print(f"  拉取失败（第 {attempt} 次）：{exc}，重试…", file=sys.stderr)
+                time.sleep(2)
+    raise RuntimeError(str(last)) from last
 
 
 # ---------- 筛选 ----------
 
-def is_novel(source: dict) -> bool:
+def is_novel(source: object) -> bool:
     # bookSourceType 0 是文本，1 听书、2 图片、3 文件、4 视频都不算小说
+    if not isinstance(source, dict):
+        return False
     if source.get("bookSourceType") != 0:
         return False
     return "小说" in str(source.get("bookSourceGroup") or "")
@@ -60,19 +104,32 @@ def is_novel(source: dict) -> bool:
 
 # 地址里只允许 ASCII 可见字符
 URL_OK = re.compile(r"^[!-~]+$")
+# URL 里不该出现的字符（引号、尖括号、空白等）
+URL_BAD_CHARS = re.compile(r'["<>\\^`{|}\s]')
+# 协议默认端口
+DEFAULT_PORTS = {"http": ":80", "https": ":443"}
+# 尾部残留的中文备注、全角标点与空白
+TRAILING_JUNK = re.compile(r"[^\x21-\x7e]+$")
 
 
 def normalize_url(value: str) -> str:
-    """去掉地址尾部的作者标记，如 `##@遇知`、`#妍希`、`已整理`。
+    """规范化 bookSourceUrl，只动与站点无关的部分。
 
-    只动尾巴，不动域名和路径。中间出现非 ASCII 的一律留着，交给校验去判。
+    - 去掉 `#` 及其后的作者标记或残留，如 `##@遇知`、`#妍希`、`#yc1101`、尾随 `#`；
+      以 `#/` 开头的 hash 路由视为地址的一部分，保留。
+    - 去掉尾部的空白、中文备注与全角标点。
+    - 去掉协议默认端口（http `:80`、https `:443`）。
+    - 去掉尾部斜杠：上游常同时收录 `https://x.com/v2` 与 `https://x.com/v2/`，
+      统一后才能在去重时合并成一条。
     """
     url = str(value or "").replace("＃", "#").strip()
     head, sep, tail = url.partition("#")
-    if sep and tail and not tail.isascii():
+    if not (sep and tail.startswith("/")):
         url = head
-    # 尾部还有中文备注或全角标点，一并削掉
-    url = re.sub(r"[^\x21-\x7e]+$", "", url).strip()
+    url = TRAILING_JUNK.sub("", url).strip()
+    m = re.match(r"^(https?)://([^/:]+)(:\d+)?(.*)$", url, re.I)
+    if m and m.group(3) and m.group(3) == DEFAULT_PORTS.get(m.group(1).lower()):
+        url = f"{m.group(1)}://{m.group(2)}{m.group(4)}"
     return url.rstrip("/")
 
 
@@ -85,7 +142,13 @@ def normalize(source: dict) -> dict:
 
 
 def clean_reason(source: dict) -> str | None:
-    """传入已规范化的条目，返回丢弃原因；None 表示留着。"""
+    """传入已规范化的条目，返回丢弃原因；None 表示留着。
+
+    筛选（pick）与校验（validate）共用这一套判定，手改文件也走同一口径。
+    """
+    if source.get("enabled") is False:
+        return "上游已禁用"
+
     name = str(source.get("bookSourceName") or "")
     url = str(source.get("bookSourceUrl") or "")
 
@@ -93,25 +156,32 @@ def clean_reason(source: dict) -> str | None:
         return "没有书名"
     if not url.startswith(("http://", "https://")):
         return "地址不是网址"
-    if not URL_OK.match(url):
+    if not URL_OK.match(url) or URL_BAD_CHARS.search(url):
         return "地址含无法识别的字符"
 
     parsed = urllib.parse.urlparse(url)
     if "." not in parsed.netloc:
         return "地址没有域名"
 
-    if not str(source.get("searchUrl") or "").strip() and not str(
-        source.get("exploreUrl") or ""
-    ).strip():
+    has_search_url = bool(str(source.get("searchUrl") or "").strip())
+    has_explore_url = bool(str(source.get("exploreUrl") or "").strip())
+    has_search_rule = bool(source.get("ruleSearch"))
+    has_explore_rule = bool(source.get("ruleExplore"))
+    if not has_search_url and not has_explore_url:
         return "搜索和发现都为空"
+    if not ((has_search_url and has_search_rule) or (has_explore_url and has_explore_rule)):
+        return "搜索或发现规则与地址不匹配"
 
-    if not source.get("ruleSearch") and not source.get("ruleExplore"):
-        return "没有搜索或发现规则"
+    if not source.get("ruleToc"):
+        return "缺少目录规则"
+    if not source.get("ruleContent"):
+        return "缺少正文规则"
 
     return None
 
 
-def pick(sources: list) -> tuple[list, dict]:
+def pick(sources: list, dedupe_url: bool = False) -> tuple[list, dict]:
+    """筛选并清洗条目，结果按（名字, 地址）排序，保证每次输出顺序稳定。"""
     novel = [s for s in sources if is_novel(s)]
     kept: list = []
     dropped: dict[str, int] = {}
@@ -123,13 +193,18 @@ def pick(sources: list) -> tuple[list, dict]:
         if reason:
             dropped[reason] = dropped.get(reason, 0) + 1
             continue
-        key = (item["bookSourceUrl"], item["bookSourceName"])
+        key = (
+            item["bookSourceUrl"]
+            if dedupe_url
+            else (item["bookSourceUrl"], item["bookSourceName"])
+        )
         if key in seen:
             dropped["整条重复"] = dropped.get("整条重复", 0) + 1
             continue
         seen.add(key)
         kept.append(item)
 
+    kept.sort(key=lambda s: (s["bookSourceName"], s["bookSourceUrl"]))
     stats = {
         "upstream": len(sources),
         "novel": len(novel),
@@ -141,26 +216,32 @@ def pick(sources: list) -> tuple[list, dict]:
 
 # ---------- 校验 ----------
 
-def validate(items: list, filename: str) -> list[str]:
+def validate(items: list, filename: str, dedupe_url: bool = False) -> list[str]:
     problems: list[str] = []
     if not items:
         return [f"{filename}: 没有条目"]
 
-    seen = set()
+    seen: set = set()
     for i, s in enumerate(items):
+        if not isinstance(s, dict):
+            problems.append(f"{filename}[{i}]: 不是 JSON 对象")
+            continue
         tag = f"{filename}[{i}] {s.get('bookSourceName', '?')}"
         if s.get("bookSourceType") != 0:
             problems.append(f"{tag}: bookSourceType 不是 0")
         if "小说" not in str(s.get("bookSourceGroup") or ""):
             problems.append(f"{tag}: 分组不含「小说」")
+
+        reason = clean_reason(s)
+        if reason:
+            problems.append(f"{tag}: {reason}")
+
         url = str(s.get("bookSourceUrl") or "")
-        if not url.startswith(("http://", "https://")):
-            problems.append(f"{tag}: 地址不是 http(s)")
-        if not str(s.get("searchUrl") or "").strip() and not str(
-            s.get("exploreUrl") or ""
-        ).strip():
-            problems.append(f"{tag}: 搜索和发现都为空")
-        key = (url, str(s.get("bookSourceName") or ""))
+        norm_url = normalize_url(url)
+        if norm_url != url:
+            problems.append(f"{tag}: 地址未规范化")
+        name = str(s.get("bookSourceName") or "")
+        key = norm_url if dedupe_url else (norm_url, name)
         if key in seen:
             problems.append(f"{tag}: 条目重复")
         seen.add(key)
@@ -169,7 +250,46 @@ def validate(items: list, filename: str) -> list[str]:
 
 
 def json_text(items: list) -> str:
-    return json.dumps(items, ensure_ascii=False, separators=(",", ":")) + "\n"
+    """一条书源占一行：整份仍是合法 JSON 数组，改一条只影响一行 diff。"""
+    rows = [json.dumps(it, ensure_ascii=False, separators=(",", ":")) for it in items]
+    return "[\n" + ",\n".join(rows) + "\n]\n"
+
+
+def human_size(size: int) -> str:
+    if size < 1024:
+        return f"{size} B"
+    if size < 1048576:
+        return f"{size / 1024:.1f} KB"
+    return f"{size / 1048576:.1f} MB"
+
+
+def compute_summary(entries: list[dict], items_by_name: dict[str, list]) -> dict:
+    """跨文件汇总统计，写进 manifest 的 summary：条数、去重后条数、体积与明文 HTTP 占比。"""
+    all_items: list = []
+    for entry in entries:
+        all_items.extend(items_by_name.get(str(entry.get("name")), []))
+
+    total = len(all_items)
+    http_count = sum(
+        1 for s in all_items if str(s.get("bookSourceUrl") or "").startswith("http://")
+    )
+    total_bytes = sum(int(e.get("bytes") or 0) for e in entries)
+    return {
+        "files": len(entries),
+        "count": total,
+        "unique_url_name": len(
+            {
+                (str(s.get("bookSourceUrl") or ""), str(s.get("bookSourceName") or ""))
+                for s in all_items
+            }
+        ),
+        "unique_url": len({str(s.get("bookSourceUrl") or "") for s in all_items}),
+        "bytes": total_bytes,
+        "size": human_size(total_bytes),
+        "http_count": http_count,
+        "https_count": total - http_count,
+        "http_percent": round(http_count * 100 / total, 1) if total else 0.0,
+    }
 
 
 # ---------- 导入页 ----------
@@ -193,19 +313,25 @@ code{display:block;margin-top:6px;padding:9px 10px;border:1px solid var(--bd);bo
 background:var(--bg);font-size:12px;word-break:break-all;color:var(--fg)}
 .note{margin-top:24px;font-size:13px;color:var(--dim)}
 .note b{color:var(--fg)}
+.note code{display:inline;margin:0;padding:1px 4px;font-size:12px}
 """
+
+
+def esc(value: object) -> str:
+    return html.escape(str(value), quote=True)
 
 
 def page_html(cards: list[dict], title: str, lead: str) -> str:
     blocks = []
     for c in cards:
+        rel = esc(c["rel"])
         blocks.append(
             f'<div class="card">\n'
-            f'  <h2>{c["title"]}</h2>\n'
-            f'  <p class="meta">{c["count"]} 条 · {c["size"]} · 仅小说</p>\n'
-            f'  <a class="go" href="#" data-src="{c["rel"]}">一键导入「阅读」</a>\n'
+            f'  <h2>{esc(c["title"])}</h2>\n'
+            f'  <p class="meta">{esc(c["count"])} 条 · {esc(c["size"])} · 仅小说</p>\n'
+            f'  <a class="go" href="#" data-src="{rel}">一键导入「阅读」</a>\n'
             f'  <p class="fallback">按钮没反应就复制下面这条，去 App 里网络导入：'
-            f'<code data-src="{c["rel"]}">—</code></p>\n'
+            f'<code data-src="{rel}">{rel}</code></p>\n'
             f'</div>'
         )
     return f"""<!doctype html>
@@ -213,13 +339,16 @@ def page_html(cards: list[dict], title: str, lead: str) -> str:
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{title}</title>
+<title>{esc(title)}</title>
 <style>{PAGE_CSS}</style>
 </head>
 <body>
-<h1>{title}</h1>
-<p class="lead">{lead}</p>
+<h1>{esc(title)}</h1>
+<p class="lead">{esc(lead)}</p>
 {"".join(blocks)}
+<noscript><p class="note">当前浏览器禁用了脚本，上面显示的是相对路径。请把本页地址里的
+<code>import/xxx.html</code> 换成 <code>sources/xxx.json</code> 得到完整地址，
+或直接复制 README 里给出的 raw 地址。</p></noscript>
 <p class="note"><b>按钮是灰色或点了没反应？</b>微信、QQ 等内置浏览器会拦截 App 唤起链接，
 请点右上角「在浏览器打开」再试。没有装「阅读」的话，先去
 <a href="https://github.com/liufuyou/read#第三方版本">版本对照</a>里挑一个装。</p>
@@ -244,8 +373,8 @@ def page_html(cards: list[dict], title: str, lead: str) -> str:
 """
 
 
-def build_pages(manifest: dict) -> None:
-    PAGE_DIR.mkdir(exist_ok=True)
+def render_pages(manifest: dict) -> dict[Path, str]:
+    """按 manifest 生成全部导入页，返回 路径 → 内容。"""
     cards = []
     for item in manifest["files"]:
         cards.append(
@@ -258,73 +387,228 @@ def build_pages(manifest: dict) -> None:
             }
         )
 
-    # 总入口：两份都列出来
-    (PAGE_DIR / "index.html").write_text(
-        page_html(cards, "阅读（Legado）小说书源", "两份书源各自独立，想全要就点两次。"),
-        encoding="utf-8",
-        newline="\n",
-    )
-
+    pages: dict[Path, str] = {
+        # 总入口：两份都列出来
+        PAGE_DIR / "index.html": page_html(
+            cards, "阅读（Legado）小说书源", "两份书源各自独立，想全要就点两次。"
+        )
+    }
     # 每份再单独一个页面，互不共用
     for card, item in zip(cards, manifest["files"]):
-        name = item["name"].replace(".json", "")
-        (PAGE_DIR / f"{name}.html").write_text(
-            page_html([card], card["title"], "这一页只有这一份书源。"),
-            encoding="utf-8",
-            newline="\n",
+        name = str(item["name"]).replace(".json", "")
+        pages[PAGE_DIR / f"{name}.html"] = page_html(
+            [card], card["title"], "这一页只有这一份书源。"
         )
-    print(f"已生成 import/ 下 {len(cards) + 1} 个页面")
+    return pages
+
+
+# ---------- README 统计同步 ----------
+
+def stats_line(manifest: dict) -> str:
+    s = manifest["summary"]
+    counts = " + ".join(str(item["count"]) for item in manifest["files"])
+    return (
+        f"**数据生成 {manifest['generated']}** ｜ {s['files']} 份书源 ｜ "
+        f"小说书源 {counts} 条 ｜ 合并且去重后 {s['unique_url_name']} 条 ｜ "
+        f"合计 {s['size']} ｜ 其中明文 `http://` {s['http_count']} 条（{s['http_percent']:.1f}%）"
+    )
+
+
+def update_readme_text(text: str, manifest: dict) -> str:
+    """把 README 的统计区块、各书单标题里的条数同步成 manifest 的值。"""
+    if STATS_BEGIN not in text or STATS_END not in text:
+        raise ValueError(f"缺少统计区块标记 {STATS_BEGIN} / {STATS_END}")
+
+    block_re = re.compile(
+        re.escape(STATS_BEGIN) + r".*?" + re.escape(STATS_END), re.S
+    )
+    block = f"{STATS_BEGIN}\n{stats_line(manifest)}\n{STATS_END}"
+    text, replaced = block_re.subn(lambda _m: block, text, count=1)
+    if replaced != 1:
+        raise ValueError("统计区块标记不成对")
+
+    for item in manifest["files"]:
+        title_re = re.compile(
+            r"^### " + re.escape(str(item["title"])) + r"[^\n]*?· \d+ 条$", re.M
+        )
+        text, n = title_re.subn(
+            lambda m, item=item: re.sub(
+                r"· \d+ 条$", f"· {item['count']} 条", m.group(0)
+            ),
+            text,
+        )
+        if n == 0:
+            raise ValueError(f"找不到书单标题「{item['title']}」的「### … · N 条」行")
+    return text
+
+
+# ---------- 落盘 ----------
+
+def write_atomic(files: dict[Path, str]) -> None:
+    """先全部写临时文件，再逐个替换，避免失败时留下写了一半的产物。"""
+    temps: list[tuple[Path, Path]] = []
+    try:
+        for path, text in files.items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_name(path.name + ".tmp")
+            tmp.write_text(text, encoding="utf-8", newline="\n")
+            temps.append((tmp, path))
+        for tmp, path in temps:
+            os.replace(tmp, path)
+    finally:
+        for tmp, _ in temps:
+            if tmp.exists():
+                tmp.unlink()
+
+
+# ---------- 校验模式 ----------
+
+def check_repo() -> list[str]:
+    """校验仓库里的书源文件、manifest、导入页与 README 统计是否互相一致。"""
+    problems: list[str] = []
+    manifest_path = OUT_DIR / "manifest.json"
+    if not manifest_path.is_file():
+        return ["找不到 sources/manifest.json，先跑一次不带 --check 的生成。"]
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        return [f"sources/manifest.json 解析失败：{exc}"]
+
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("files"), list):
+        return ["sources/manifest.json 结构不对：缺少 files 列表"]
+    if not manifest["files"]:
+        return ["sources/manifest.json 结构不对：files 为空"]
+    if manifest.get("dedupe") not in ("url", "url+name"):
+        problems.append("sources/manifest.json 的 dedupe 取值不对")
+    if not manifest.get("generated") or not manifest.get("summary"):
+        problems.append("sources/manifest.json 缺少 generated 或 summary")
+    for item in manifest["files"]:
+        if not isinstance(item, dict):
+            problems.append("sources/manifest.json 的 files 条目必须是对象")
+            return problems
+        missing = [k for k in REQUIRED_FILE_KEYS if k not in item]
+        if missing:
+            problems.append(f"manifest 条目 {item.get('name', '?')} 缺少字段：{', '.join(missing)}")
+    if problems:
+        return problems
+
+    dedupe_url = manifest["dedupe"] == "url"
+    items_by_name: dict[str, list] = {}
+    for item in manifest["files"]:
+        name = str(item["name"])
+        path = OUT_DIR / name
+        if not path.is_file():
+            problems.append(f"{name}: 文件不存在")
+            continue
+        raw = path.read_bytes()
+        if item["bytes"] != len(raw):
+            problems.append(
+                f"{name}: 字节数不一致（manifest {item['bytes']}，实际 {len(raw)}）"
+            )
+        actual_sha = hashlib.sha256(raw).hexdigest()
+        if item["sha256"] != actual_sha:
+            problems.append(f"{name}: sha256 与 manifest 不一致")
+        try:
+            items = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            problems.append(f"{name}: JSON 解析失败：{exc}")
+            continue
+        if not isinstance(items, list):
+            problems.append(f"{name}: 顶层不是数组")
+            continue
+        if item["count"] != len(items):
+            problems.append(
+                f"{name}: 条数不一致（manifest {item['count']}，实际 {len(items)}）"
+            )
+        http_count = sum(
+            1 for s in items if isinstance(s, dict)
+            and str(s.get("bookSourceUrl") or "").startswith("http://")
+        )
+        if item["http_count"] != http_count:
+            problems.append(
+                f"{name}: http_count 不一致（manifest {item['http_count']}，实际 {http_count}）"
+            )
+        if item["size"] != human_size(len(raw)):
+            problems.append(f"{name}: size 字段与实际体积不一致")
+        problems += validate(items, name, dedupe_url)
+        items_by_name[name] = items
+
+    if len(items_by_name) == len(manifest["files"]):
+        expected_summary = compute_summary(manifest["files"], items_by_name)
+        if manifest["summary"] != expected_summary:
+            problems.append(
+                "sources/manifest.json 的 summary 与实际文件不一致，重新跑一次生成"
+            )
+
+    expected_pages = render_pages(manifest)
+    for path, text in expected_pages.items():
+        rel = path.relative_to(ROOT).as_posix()
+        if not path.is_file():
+            problems.append(f"{rel}: 导入页不存在")
+        elif path.read_text(encoding="utf-8") != text:
+            problems.append(f"{rel}: 与 manifest 不一致，重新跑一次生成")
+    if PAGE_DIR.is_dir():
+        for path in sorted(PAGE_DIR.glob("*.html")):
+            if path not in expected_pages:
+                problems.append(
+                    f"{path.relative_to(ROOT).as_posix()}: 多余的导入页，manifest 里没有对应书单"
+                )
+
+    if not README_PATH.is_file():
+        problems.append("README.md 不存在")
+    else:
+        try:
+            current = README_PATH.read_text(encoding="utf-8")
+            expected = update_readme_text(current, manifest)
+        except (OSError, UnicodeDecodeError, ValueError) as exc:
+            problems.append(f"README.md: {exc}")
+        else:
+            if expected != current:
+                problems.append(
+                    "README.md 的统计区块或书单条数与 manifest 不一致，跑一次生成"
+                )
+
+    return problems
 
 
 # ---------- 主流程 ----------
 
-def main(argv: list[str]) -> int:
-    check_only = "--check" in argv
-    OUT_DIR.mkdir(exist_ok=True)
-
-    manifest_path = OUT_DIR / "manifest.json"
-    if check_only:
-        if not manifest_path.exists():
-            print("找不到 sources/manifest.json，先跑一次不带 --check 的生成。")
-            return 1
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        problems: list[str] = []
-        for item in manifest["files"]:
-            path = OUT_DIR / item["name"]
-            if not path.exists():
-                problems.append(f"{item['name']}: 文件不存在")
-                continue
-            items = json.loads(path.read_text(encoding="utf-8"))
-            problems += validate(items, item["name"])
-        if problems:
-            print("校验失败：")
-            for p in problems[:20]:
-                print(f"  - {p}")
-            return 1
-        print(f"校验通过：{len(manifest['files'])} 份文件")
-        return 0
-
-    manifest = {"generated": date.today().isoformat(), "files": []}
+def build(dedupe_url: bool = False) -> int:
+    fetched = []
     for filename, url, title in SOURCES:
         try:
             raw = fetch(url)
         except Exception as exc:
-            print(f"{filename}: 拉取失败 — {exc}")
+            print(f"{filename}: 拉取失败 — {exc}", file=sys.stderr)
             return 1
 
-        kept, stats = pick(raw)
-        problems = validate(kept, filename)
+        kept, stats = pick(raw, dedupe_url)
+        problems = validate(kept, filename, dedupe_url)
         if problems:
             print(f"{filename}: 校验失败，{len(problems)} 处问题")
             for p in problems[:10]:
                 print(f"  - {p}")
             return 1
+        fetched.append((filename, url, title, kept, stats))
 
+    # 全部拉取并校验通过后才落盘，避免只更新了一半文件
+    manifest: dict = {
+        "generated": date.today().isoformat(),
+        "dedupe": "url" if dedupe_url else "url+name",
+        "files": [],
+    }
+    outputs: dict[Path, str] = {}
+    items_by_name: dict[str, list] = {}
+
+    for filename, url, title, kept, stats in fetched:
         text = json_text(kept)
-        target = OUT_DIR / filename
-        target.write_text(text, encoding="utf-8", newline="\n")
-
-        size = target.stat().st_size
+        data = text.encode("utf-8")
+        size = len(data)
+        http_count = sum(
+            1 for s in kept if str(s.get("bookSourceUrl") or "").startswith("http://")
+        )
+        outputs[OUT_DIR / filename] = text
+        items_by_name[filename] = kept
         manifest["files"].append(
             {
                 "name": filename,
@@ -332,8 +616,9 @@ def main(argv: list[str]) -> int:
                 "upstream": url,
                 "count": len(kept),
                 "bytes": size,
-                "size": f"{size / 1048576:.1f} MB",
-                "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+                "size": human_size(size),
+                "sha256": hashlib.sha256(data).hexdigest(),
+                "http_count": http_count,
                 "upstream_count": stats["upstream"],
                 "novel_count": stats["novel"],
             }
@@ -345,15 +630,68 @@ def main(argv: list[str]) -> int:
             f"→ 清洗后 {stats['kept']}（丢弃：{dropped}）"
         )
 
-    manifest_path.write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-        newline="\n",
+    manifest["summary"] = compute_summary(manifest["files"], items_by_name)
+    outputs[OUT_DIR / "manifest.json"] = (
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
     )
-    build_pages(manifest)
-    print("已生成 sources/manifest.json")
+    pages = render_pages(manifest)
+    outputs.update(pages)
+
+    try:
+        readme_now = README_PATH.read_text(encoding="utf-8")
+        readme_new = update_readme_text(readme_now, manifest)
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        print(f"README.md 同步失败 — {exc}", file=sys.stderr)
+        return 1
+    if readme_new != readme_now:
+        outputs[README_PATH] = readme_new
+
+    try:
+        write_atomic(outputs)
+    except OSError as exc:
+        print(f"写入失败 — {exc}", file=sys.stderr)
+        return 1
+
+    print(f"已生成 sources/manifest.json 与 import/ 下 {len(pages)} 个页面")
     return 0
 
 
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="筛选、清洗并生成阅读（Legado）小说书源"
+    )
+    parser.add_argument(
+        "--check", action="store_true", help="只校验仓库已有文件，不联网"
+    )
+    parser.add_argument(
+        "--dedupe-url",
+        action="store_true",
+        help="同一地址只保留第一条（默认按 地址 + 名字 去重）；--check 时以 manifest 记录的为准",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    try:
+        args = parse_args(list(sys.argv[1:] if argv is None else argv))
+    except SystemExit as exc:  # argparse 遇到 --help 或错误参数时会抛 SystemExit
+        return int(exc.code or 0)
+
+    if args.check:
+        problems = check_repo()
+        if problems:
+            print("校验失败：")
+            for p in problems[:30]:
+                print(f"  - {p}")
+            if len(problems) > 30:
+                print(f"  … 另有 {len(problems) - 30} 条未列出")
+            return 1
+        print("校验通过：书源文件、manifest、导入页与 README 统计一致")
+        return 0
+
+    OUT_DIR.mkdir(exist_ok=True)
+    return build(args.dedupe_url)
+
+
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(main())

@@ -2,6 +2,9 @@
 __pycache__/
 *.py[cod]
 
+# 构建脚本的临时文件（先写 .tmp 再整体替换）
+*.tmp
+
 # 系统文件
 .DS_Store
 Thumbs.db

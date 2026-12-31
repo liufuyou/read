@@ -1,33 +1,42 @@
 name: sources-check
 
-# 校验已提交的书源文件：类型、分组、地址、重复。
+# 校验已提交的书源文件、manifest、导入页与 README 统计是否一致。
 # 不联网，只查仓库里的东西，防止手改或合并出错。
 
 on:
   push:
     paths:
       - "sources/**"
-      - "scripts/build_sources.py"
+      - "scripts/**"
       - "import/**"
+      - "README.md"
+      - ".github/workflows/sources-check.yml"
   pull_request:
     paths:
       - "sources/**"
-      - "scripts/build_sources.py"
+      - "scripts/**"
       - "import/**"
+      - "README.md"
+      - ".github/workflows/sources-check.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # 固定到完整 SHA，防止上游把 tag 移到别的提交上
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
 
-      - name: 校验书源文件
+      - name: 校验书源文件与生成物一致
         run: python scripts/build_sources.py --check

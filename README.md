@@ -1,8 +1,12 @@
 # 阅读（Legado）书源索引
 
-> 个人整理，只做链接汇总。`sources/` 下有两份筛过的小说书源，字段照抄上游，只删不改。
+> 个人整理，只做链接汇总。`sources/` 下是两份筛过的小说书源。
 
-**最后核验 2026-11-05** ｜ 4 组来源，主入口 22 条 / 163 KB ｜ 小说书源 267 + 714 条
+**最后核验 2026-11-05** ｜ 4 组来源，主入口 22 条 / 163 KB
+
+<!-- STATS:BEGIN -->
+**数据生成 2027-01-01** ｜ 2 份书源 ｜ 小说书源 254 + 586 条 ｜ 合并且去重后 750 条 ｜ 合计 5.4 MB ｜ 其中明文 `http://` 413 条（49.2%）
+<!-- STATS:END -->
 
 <p align="center"><a href="https://github.com/liufuyou/read">⭐️star 支持，感谢！</a></p>
 
@@ -47,83 +51,39 @@
 
 ## 怎么导入
 
-**网络导入（复制 + 粘贴）**：打开 App → 右下角 **我的** → **书源管理** → 右上角 **⋮** → **网络导入** → 把[小说书源](#小说书源)里的地址粘进输入框 → 确定。
+打开 <https://liufuyou.github.io/read/import/>，点「一键导入」；微信、QQ 里打不开就点右上角「在浏览器打开」。
 
-**点链接直接导入是不支持的。** 阅读 App 本身认 `legado://import/...` 这类唤起链接，但 GitHub 会把 README 里 `legado://` 开头的链接整个剥掉，页面上只剩一段点不动的文字。所以本页给的全是 https 地址，得复制一次再粘进去。多两步，但不会失效。
+也可以手动导：App 右下角「我的」→「书源管理」→ 右上角「⋮」→「网络导入」→ 粘贴下面的地址 →「确定」。
 
-复制方法：代码块右上角有个复制按钮，点一下整条地址就进剪贴板；手机上也可以长按选中复制。
-
-**二维码导入**：同一位置选 **二维码导入**，扫描分享页上的码，省去在手机上输长地址。
-
-- 可以反复导入，App 会自己合并去重，不会越导越多
-- 默认设置够用。批量更新一半失败、或者搜索老弹验证，多半是某一个源的问题，禁掉那个就行
-- 唯一值得调的是 `其他设置` 里的**预下载**（`1~5`）。更新和搜索线程数别压低，压低了搜索会慢到不可用
+重复导入不要紧，App 会自动合并去重。两份各自独立，要哪份导哪份。
 
 ## 小说书源
 
-上面几份书单都混着漫画、听书、影视、音乐。下面两份只留小说，并且做了一轮清洗，规则都在 `scripts/build_sources.py` 里：
+只有小说，不含漫画、听书、影视。
 
-1. **类型**：`bookSourceType` 必须是 `0`（文本）。1 听书、2 图片、3 文件、4 视频一律不要。
-2. **分组**：`bookSourceGroup` 必须含「小说」。只看类型不够——YCK 那 459 条里有 50 条是文本类型的漫画站、影视站。
-3. **地址规范化**：去掉 `bookSourceUrl` 尾部的作者标记，如 `##@遇知`、`#妍希`、`已整理`。
-4. **剔除废条目**：地址不是网址（写成书名、表情符号的）、没有域名、搜索和发现规则都为空的，整条丢掉。
-5. **去重**：按「地址 + 名字」，同一站点挂多个书源是常态，名字不同的都留着。
-6. **校验**：生成的 JSON 再逐条检查一遍类型、分组、地址、重复情况，任何一条不合格就中止，不会写出半成品。
+### YCK 书单（墨辰整理系列 7.1）· 254 条
 
-除地址尾部标记外，其余字段原样保留，`bookSourceComment` 里的作者说明也都在。
-
-两份各自独立：想全要就导两次，只缺一类就只导对应那份。
-
-### 一键导入页
-
-仓库里的 `import/` 就是一键导入页，三份 HTML：
-
-| 页面 | 内容 |
-|---|---|
-| `import/index.html` | 两份书源都列，按钮各管各的 |
-| `import/yck-novel.html` | 只有 YCK 那一份 |
-| `import/yiove-novel.html` | 只有 Yiove 那一份 |
-
-页面上的按钮是 `legado://import/bookSource?src=...`，点了会直接唤起「阅读」并开始导入。三个页面互不共用，想单独分享其中一份就给对应的那个。
-
-线上已经挂了 GitHub Pages，手机直接打开这个地址就行：
-
-<https://liufuyou.github.io/read/import/>
-
-需要说明两点：微信、QQ 的内置浏览器会拦这种唤起链接，得点右上角「在浏览器打开」；页面必须能通过 http 打开，本地双击 `file://` 有时唤不起来，托管到任意静态空间都行。
-
-### YCK 书单 1067（墨辰整理系列 7.1）· 267 条
-
-复制这一条，粘到 App 的网络导入里：
-
-```
+```text
 https://raw.githubusercontent.com/liufuyou/read/main/sources/yck-novel.json
 ```
 
-raw 直连打不开时换这个，内容一样：
+打不开就换这个，内容一样：
 
-```
+```text
 https://cdn.jsdelivr.net/gh/liufuyou/read@main/sources/yck-novel.json
 ```
 
-### Yiove 星辰整理书源合集 · 714 条
+### Yiove 星辰整理书源合集 · 586 条
 
-复制这一条，粘到 App 的网络导入里：
-
-```
+```text
 https://raw.githubusercontent.com/liufuyou/read/main/sources/yiove-novel.json
 ```
 
-raw 直连打不开时换这个，内容一样：
+打不开就换这个，内容一样：
 
-```
+```text
 https://cdn.jsdelivr.net/gh/liufuyou/read@main/sources/yiove-novel.json
 ```
-
-两份合起来去重后 888 条，单份 3 MB 左右，导入要等十几秒，不是卡住了。
-
-> 上游书单更新后，跑 `python scripts/build_sources.py`：重新抓取、清洗、校验，同时更新 `sources/manifest.json` 和三份导入页。
-> 只想确认已提交的文件没坏，跑 `python scripts/build_sources.py --check`，不联网。
 
 ## 书源来源
 
@@ -131,7 +91,7 @@ https://cdn.jsdelivr.net/gh/liufuyou/read@main/sources/yiove-novel.json
 |---|---|---|---|
 | [XIU2/Yuedu](#xiu2-书源) | 书源 | 22 条 / 163 KB | 条数最少，导入最快 |
 | [Yiove](#yiove-书源仓库) | 书源仓库 | 合集 970 条 | 站点形式，自己挑；也有现成合集 |
-| [YckCeo](#yckceo源仓库) | 书源站 | 站方称 5000+ | 域名常换，另有一个发布页；书单 1067 有 459 条 |
+| [YckCeo](#yckceo源仓库) | 书源站 | 站方称 5000+ | 域名常换，另有一个发布页 |
 | [大灰狼](#大灰狼原仓库已失效自担风险) | 书源 / 净化规则 | 规则 26 条；书源约 2,973 条 | 原仓库已被 GitHub 屏蔽，风险自担 |
 
 ### XIU2 书源
@@ -214,6 +174,7 @@ https://raw.githubusercontent.com/shidahuilang/shuyuan-bak/main/good.json
 
 - 书源能调用 JS 和 Java，不是纯文本，只导信得过的
 - 别在书源里填账号、支付、身份信息
+- 本仓库分发的两份书源有相当比例是明文 `http://`（条数与占比见页首统计行）。Android 9 起系统默认禁止明文流量，这类源会导入成功但搜索、阅读失败，遇到就先换用 HTTPS 的源
 - 优先用本页实测过的 HTTPS 地址，来路不明的短链和网盘包不要导
 
 ## 常见问题
@@ -235,9 +196,9 @@ https://raw.githubusercontent.com/shidahuilang/shuyuan-bak/main/good.json
 
 ## 免责声明与许可
 
-- 本仓库只整理公开链接。`sources/` 下两份是上游书单的子集，字段原样照抄，只做了筛选和去重。
+- 本仓库只整理公开链接，`sources/` 下两份是上游书单里的小说书源。
 - 书源的版权归各作者：XIU2/Yuedu（GPL-3.0）、shidahuilang/shuyuan-bak（GPL-3.0）；墨辰整理系列、星辰整理合集的版权归各自的整理者。
-- 本仓库的文字内容按 CC BY-SA 4.0 发布，见 [LICENSE](LICENSE)。
+- 本仓库的文字内容与 `scripts/` 下的代码按 CC BY-SA 4.0 发布，见 [LICENSE](LICENSE)。
 - 请遵守所在地法律法规，仅供个人学习使用。
 
 ---
