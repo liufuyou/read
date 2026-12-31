@@ -2,6 +2,9 @@
 # -*- coding: utf-8 -*-
 """从上游书单里筛出小说书源，清洗、校验后输出可直接导入「阅读」的 JSON。
 
+每份书单同时产出一份全量文件和一份仅 HTTPS 子集（`*-https.json`），
+供导入页按「全部 / 仅 HTTPS」切换。
+
 用法:
     python scripts/build_sources.py                抓取、清洗、校验、生成导入页并同步 README 统计（按地址去重）
     python scripts/build_sources.py --check        只校验仓库已有文件，不联网
@@ -67,7 +70,16 @@ REQUIRED_FILE_KEYS = (
     "http_count",
     "upstream_count",
     "novel_count",
+    "https",
 )
+
+# manifest 里每个 https 子集条目必须具备的字段
+REQUIRED_HTTPS_KEYS = ("name", "count", "bytes", "size", "sha256")
+
+
+def https_name(filename: str) -> str:
+    """全量文件名 → 仅 HTTPS 子集文件名，如 yck-novel.json → yck-novel-https.json。"""
+    return Path(filename).stem + "-https.json"
 
 
 # ---------- 抓取 ----------
@@ -266,6 +278,10 @@ def human_size(size: int) -> str:
     return f"{size / 1048576:.1f} MB"
 
 
+def is_https(source: dict) -> bool:
+    return str(source.get("bookSourceUrl") or "").startswith("https://")
+
+
 def compute_summary(entries: list[dict], items_by_name: dict[str, list]) -> dict:
     """跨文件汇总统计，写进 manifest 的 summary：条数、去重后条数、体积与明文 HTTP 占比。"""
     all_items: list = []
@@ -277,6 +293,10 @@ def compute_summary(entries: list[dict], items_by_name: dict[str, list]) -> dict
         1 for s in all_items if str(s.get("bookSourceUrl") or "").startswith("http://")
     )
     total_bytes = sum(int(e.get("bytes") or 0) for e in entries)
+    unique_urls = {str(s.get("bookSourceUrl") or "") for s in all_items}
+    unique_url = len(unique_urls)
+    unique_http = sum(1 for u in unique_urls if u.startswith("http://"))
+    unique_https = sum(1 for u in unique_urls if u.startswith("https://"))
     return {
         "files": len(entries),
         "count": total,
@@ -286,12 +306,15 @@ def compute_summary(entries: list[dict], items_by_name: dict[str, list]) -> dict
                 for s in all_items
             }
         ),
-        "unique_url": len({str(s.get("bookSourceUrl") or "") for s in all_items}),
+        "unique_url": unique_url,
         "bytes": total_bytes,
         "size": human_size(total_bytes),
         "http_count": http_count,
         "https_count": total - http_count,
         "http_percent": round(http_count * 100 / total, 1) if total else 0.0,
+        "unique_http": unique_http,
+        "unique_https": unique_https,
+        "unique_http_percent": round(unique_http * 100 / unique_url, 1) if unique_url else 0.0,
     }
 
 
@@ -329,6 +352,14 @@ border-radius:10px;background:var(--card);color:var(--fg)}
 .help li{margin:4px 0}
 .help a{color:var(--acc)}
 .help-alt{margin:8px 0 0;font-size:13px;color:var(--dim)}
+.scope{display:flex;gap:8px;margin:0 0 10px}
+.seg{flex:1;padding:9px 10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--fg);
+font:inherit;font-size:14px;cursor:pointer}
+.seg.active{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+.seg:active{opacity:.85}
+.hint{margin:0 0 18px;font-size:13px;color:var(--dim)}
+.hint code{display:inline;margin:0;padding:0;border:0;background:none;font-size:12px;color:inherit}
+[hidden]{display:none!important}
 """
 
 
@@ -340,14 +371,18 @@ def page_html(cards: list[dict], title: str, lead: str) -> str:
     blocks = []
     for c in cards:
         rel = esc(c["rel"])
+        rel_https = esc(c["rel_https"])
         blocks.append(
             f'<div class="card">\n'
             f'  <h2>{esc(c["title"])}</h2>\n'
-            f'  <p class="meta">{esc(c["count"])} 条 · {esc(c["size"])} · 仅小说</p>\n'
-            f'  <a class="go" href="#" data-src="{rel}">一键导入「阅读」</a>\n'
+            f'  <p class="meta">'
+            f'<span class="m-all">{esc(c["count"])} 条 · {esc(c["size"])} · 仅小说</span>'
+            f'<span class="m-https" hidden>{esc(c["https_count"])} 条 · {esc(c["https_size"])} · 仅 HTTPS</span>'
+            f'</p>\n'
+            f'  <a class="go" href="#" data-all="{rel}" data-https="{rel_https}">一键导入「阅读」</a>\n'
             f'  <div class="fallback">\n'
             f'    <p>按钮没反应就复制下面这条，去 App 里网络导入：</p>\n'
-            f'    <code data-src="{rel}">{rel}</code>\n'
+            f'    <code data-all="{rel}" data-https="{rel_https}">{rel}</code>\n'
             f'    <button type="button" class="copy">复制地址</button>\n'
             f'  </div>\n'
             f'</div>'
@@ -363,10 +398,15 @@ def page_html(cards: list[dict], title: str, lead: str) -> str:
 <body>
 <h1>{esc(title)}</h1>
 <p class="lead">{esc(lead)}</p>
+<div class="scope" role="group" aria-label="导入范围">
+  <button type="button" class="seg active" data-scope="all" aria-pressed="true">全部（含 HTTP）</button>
+  <button type="button" class="seg" data-scope="https" aria-pressed="false">仅 HTTPS</button>
+</div>
+<p class="hint">「仅 HTTPS」只导入 HTTPS 源，跳过 <code>http://</code> 的源；这些源在「阅读」里也能正常用，只是安全性稍低。</p>
 {"".join(blocks)}
-<noscript><p class="note">当前浏览器禁用了脚本，上面显示的是相对路径。请把本页地址里的
+<noscript><p class="note">当前浏览器禁用了脚本，上面显示的是全量版相对路径。请把本页地址里的
 <code>import/xxx.html</code> 换成 <code>sources/xxx.json</code> 得到完整地址，
-或直接复制 README 里给出的 raw 地址。</p></noscript>
+或直接复制 README 里给出的 raw 地址（含仅 HTTPS 版）。</p></noscript>
 <div class="help" role="note">
   <p class="help-title">按钮点了没反应？<span>多半是这两种情况</span></p>
   <ul>
@@ -387,6 +427,13 @@ PAGE_JS = """
 // 深链 src 必须写完整地址，按当前页面位置实时算，页面部署到哪都能用
 (function () {
   var q = location.search;
+  var scope = 'all';
+
+  function abs(rel) {
+    var u = new URL(rel, document.baseURI);
+    if (q && !u.search) u.search = q;
+    return u.href;
+  }
 
   function copyText(text) {
     if (navigator.clipboard && window.isSecureContext) {
@@ -410,16 +457,36 @@ PAGE_JS = """
     });
   }
 
-  document.querySelectorAll('[data-src]').forEach(function (el) {
-    var abs = new URL(el.dataset.src, document.baseURI);
-    if (q && !abs.search) abs.search = q;
-    var href = abs.href;
-    if (el.tagName === 'A') {
-      el.href = 'legado://import/bookSource?src=' + encodeURIComponent(href);
-    } else {
-      el.textContent = href;
-    }
+  function apply() {
+    document.querySelectorAll('[data-all]').forEach(function (el) {
+      var href = abs(el.dataset[scope]);
+      if (el.tagName === 'A') {
+        el.href = 'legado://import/bookSource?src=' + encodeURIComponent(href);
+      } else {
+        el.textContent = href;
+      }
+    });
+    document.querySelectorAll('.m-all').forEach(function (el) {
+      el.hidden = scope !== 'all';
+    });
+    document.querySelectorAll('.m-https').forEach(function (el) {
+      el.hidden = scope !== 'https';
+    });
+    document.querySelectorAll('button.seg').forEach(function (btn) {
+      var on = btn.dataset.scope === scope;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
+  document.querySelectorAll('button.seg').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      scope = btn.dataset.scope;
+      apply();
+    });
   });
+
+  apply();
 
   document.querySelectorAll('button.copy').forEach(function (btn) {
     btn.addEventListener('click', function () {
@@ -442,27 +509,33 @@ def render_pages(manifest: dict) -> dict[Path, str]:
     """按 manifest 生成全部导入页，返回 路径 → 内容。"""
     cards = []
     for item in manifest["files"]:
+        h = item["https"]
         cards.append(
             {
                 "title": item["title"],
                 "count": item["count"],
                 "size": item["size"],
+                "https_count": h["count"],
+                "https_size": h["size"],
                 # 相对页面本身的路径：import/xxx.html 与 sources/ 同级，发布时也保持同一结构
                 "rel": f"../sources/{item['name']}",
+                "rel_https": f"../sources/{h['name']}",
             }
         )
 
     pages: dict[Path, str] = {
         # 总入口：两份都列出来
         PAGE_DIR / "index.html": page_html(
-            cards, "阅读（Legado）小说书源", "两份书源各自独立，想全要就点两次。"
+            cards,
+            "阅读（Legado）小说书源",
+            "先选导入范围，再点「一键导入」；两份各自独立，想全要就点两次。",
         )
     }
     # 每份再单独一个页面，互不共用
     for card, item in zip(cards, manifest["files"]):
         name = str(item["name"]).replace(".json", "")
         pages[PAGE_DIR / f"{name}.html"] = page_html(
-            [card], card["title"], "这一页只有这一份书源。"
+            [card], card["title"], "这一页只有这一份书源；先选导入范围，再点导入。"
         )
     return pages
 
@@ -474,8 +547,9 @@ def stats_line(manifest: dict) -> str:
     counts = " + ".join(str(item["count"]) for item in manifest["files"])
     return (
         f"**数据生成 {manifest['generated']}** ｜ {s['files']} 份书源 ｜ "
-        f"小说书源 {counts} 条 ｜ 按地址去重后 {s['unique_url']} 条 ｜ "
-        f"合计 {s['size']} ｜ 其中明文 `http://` {s['http_count']} 条（{s['http_percent']:.1f}%）"
+        f"小说书源 {counts} 条 ｜ 按地址去重后 {s['unique_url']} 条"
+        f"（HTTPS {s['unique_https']} · 明文 `http://` {s['unique_http']}，"
+        f"{s['unique_http_percent']:.1f}%）｜ 合计 {s['size']}"
     )
 
 
@@ -504,6 +578,19 @@ def update_readme_text(text: str, manifest: dict) -> str:
         )
         if n == 0:
             raise ValueError(f"找不到书单标题「{item['title']}」的「### … · N 条」行")
+
+        h_name = re.escape(str(item["https"]["name"]))
+        https_re = re.compile(
+            r"^只要 HTTPS 的（\d+ 条）：(.*" + h_name + r".*)$", re.M
+        )
+        text, n = https_re.subn(
+            lambda m, count=item["https"]["count"]: f"只要 HTTPS 的（{count} 条）：{m.group(1)}",
+            text,
+        )
+        if n == 0:
+            raise ValueError(
+                f"找不到「只要 HTTPS 的（N 条）：…{item['https']['name']}…」行"
+            )
     return text
 
 
@@ -554,6 +641,14 @@ def check_repo() -> list[str]:
         missing = [k for k in REQUIRED_FILE_KEYS if k not in item]
         if missing:
             problems.append(f"manifest 条目 {item.get('name', '?')} 缺少字段：{', '.join(missing)}")
+        elif not isinstance(item.get("https"), dict):
+            problems.append(f"manifest 条目 {item.get('name', '?')}: https 必须是对象")
+        else:
+            h_missing = [k for k in REQUIRED_HTTPS_KEYS if k not in item["https"]]
+            if h_missing:
+                problems.append(
+                    f"manifest 条目 {item.get('name', '?')} 的 https 缺少字段：{', '.join(h_missing)}"
+                )
     if problems:
         return problems
 
@@ -596,6 +691,43 @@ def check_repo() -> list[str]:
         if item["size"] != human_size(len(raw)):
             problems.append(f"{name}: size 字段与实际体积不一致")
         problems += validate(items, name, dedupe_url)
+
+        h = item["https"]
+        h_name = str(h["name"])
+        expected_https = [s for s in items if isinstance(s, dict) and is_https(s)]
+        if h_name == name:
+            problems.append(f"{name}: https 子集不能与全量文件同名")
+        else:
+            h_path = OUT_DIR / h_name
+            if not h_path.is_file():
+                problems.append(f"{h_name}: 文件不存在")
+            else:
+                h_raw = h_path.read_bytes()
+                if h["bytes"] != len(h_raw):
+                    problems.append(
+                        f"{h_name}: 字节数不一致（manifest {h['bytes']}，实际 {len(h_raw)}）"
+                    )
+                if h["sha256"] != hashlib.sha256(h_raw).hexdigest():
+                    problems.append(f"{h_name}: sha256 与 manifest 不一致")
+                if h["size"] != human_size(len(h_raw)):
+                    problems.append(f"{h_name}: size 字段与实际体积不一致")
+                try:
+                    h_items = json.loads(h_raw.decode("utf-8"))
+                except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                    problems.append(f"{h_name}: JSON 解析失败：{exc}")
+                else:
+                    if not isinstance(h_items, list):
+                        problems.append(f"{h_name}: 顶层不是数组")
+                    else:
+                        if h["count"] != len(h_items):
+                            problems.append(
+                                f"{h_name}: 条数不一致（manifest {h['count']}，实际 {len(h_items)}）"
+                            )
+                        if h_items != expected_https:
+                            problems.append(
+                                f"{h_name}: 内容与 {name} 里的 HTTPS 条目不一致，重新跑一次生成"
+                            )
+                        problems += validate(h_items, h_name, dedupe_url)
         items_by_name[name] = items
 
     if len(items_by_name) == len(manifest["files"]):
@@ -672,7 +804,20 @@ def build(dedupe_url: bool = True) -> int:
         http_count = sum(
             1 for s in kept if str(s.get("bookSourceUrl") or "").startswith("http://")
         )
+
+        https_file = https_name(filename)
+        https_items = [s for s in kept if is_https(s)]
+        https_text = json_text(https_items)
+        https_data = https_text.encode("utf-8")
+        problems = validate(https_items, https_file, dedupe_url)
+        if problems:
+            print(f"{https_file}: 校验失败，{len(problems)} 处问题")
+            for p in problems[:10]:
+                print(f"  - {p}")
+            return 1
+
         outputs[OUT_DIR / filename] = text
+        outputs[OUT_DIR / https_file] = https_text
         items_by_name[filename] = kept
         manifest["files"].append(
             {
@@ -686,13 +831,21 @@ def build(dedupe_url: bool = True) -> int:
                 "http_count": http_count,
                 "upstream_count": stats["upstream"],
                 "novel_count": stats["novel"],
+                "https": {
+                    "name": https_file,
+                    "count": len(https_items),
+                    "bytes": len(https_data),
+                    "size": human_size(len(https_data)),
+                    "sha256": hashlib.sha256(https_data).hexdigest(),
+                },
             }
         )
 
         dropped = "、".join(f"{k} {v}" for k, v in stats["dropped"].items()) or "无"
         print(
             f"{filename}: 上游 {stats['upstream']} → 小说 {stats['novel']} "
-            f"→ 清洗后 {stats['kept']}（丢弃：{dropped}）"
+            f"→ 清洗后 {stats['kept']}（丢弃：{dropped}）；"
+            f"{https_file}: {len(https_items)} 条仅 HTTPS"
         )
 
     manifest["summary"] = compute_summary(manifest["files"], items_by_name)

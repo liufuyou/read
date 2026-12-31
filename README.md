@@ -3,7 +3,7 @@
 > 个人整理，只做链接汇总。`sources/` 下是两份筛过的小说书源。
 
 <!-- STATS:BEGIN -->
-**数据生成 2027-01-01** ｜ 2 份书源 ｜ 小说书源 233 + 388 条 ｜ 按地址去重后 531 条 ｜ 合计 4.4 MB ｜ 其中明文 `http://` 295 条（47.5%）
+**数据生成 2027-01-01** ｜ 2 份书源 ｜ 小说书源 233 + 388 条 ｜ 按地址去重后 531 条（HTTPS 275 · 明文 `http://` 256，48.2%）｜ 合计 4.4 MB
 <!-- STATS:END -->
 
 <p align="center"><a href="https://github.com/liufuyou/read">⭐️star 支持，感谢！</a></p>
@@ -36,7 +36,7 @@
 
 ## 怎么导入
 
-打开 <https://liufuyou.github.io/read/import/>，点「一键导入」；微信、QQ 里打不开就点右上角「在浏览器打开」。
+打开 <https://liufuyou.github.io/read/import/>，先选顶部「全部 / 仅 HTTPS」，再点「一键导入」；微信、QQ 里打不开就点右上角「在浏览器打开」。默认是「全部」，选「仅 HTTPS」会跳过明文 `http://` 的源。
 
 也可以手动导：App 右下角「我的」→「书源管理」→ 右上角「⋮」→「网络导入」→ 粘贴下面的地址 →「确定」。
 
@@ -58,6 +58,8 @@ https://raw.githubusercontent.com/liufuyou/read/main/sources/yck-novel.json
 https://cdn.jsdelivr.net/gh/liufuyou/read@main/sources/yck-novel.json
 ```
 
+只要 HTTPS 的（159 条）：<https://raw.githubusercontent.com/liufuyou/read/main/sources/yck-novel-https.json>
+
 ### Yiove 星辰整理书源合集 · 388 条
 
 ```text
@@ -69,6 +71,8 @@ https://raw.githubusercontent.com/liufuyou/read/main/sources/yiove-novel.json
 ```text
 https://cdn.jsdelivr.net/gh/liufuyou/read@main/sources/yiove-novel.json
 ```
+
+只要 HTTPS 的（167 条）：<https://raw.githubusercontent.com/liufuyou/read/main/sources/yiove-novel-https.json>
 
 ## 书源来源
 
@@ -97,7 +101,7 @@ https://cdn.gh-proxy.org/https://raw.githubusercontent.com/XIU2/Yuedu/master/shu
 作者 [XIU2/Yuedu](https://github.com/XIU2/Yuedu)（GPL-3.0）。6 个地址实测全通、大小一致。
 
 - 后 3 条是第三方加速代理，代理方能看到你请求了什么.
-- 22 条里有 3 条是 `http://`，Android 9 起会因明文流量限制失败
+- 22 条里有 3 条是 `http://`，能正常用，只是传输不加密
 - 有几条作者自己标了「搜索暂不可用」「人机验证」，不是你网络的问题
 
 ### Yiove 书源仓库
@@ -134,7 +138,7 @@ https://raw.githubusercontent.com/shidahuilang/shuyuan-bak/main/jinghua.json
 
 - 书源能调用 JS 和 Java，不是纯文本，只导信得过的
 - 别在书源里填账号、支付、身份信息
-- 本仓库分发的两份书源有相当比例是明文 `http://`（条数与占比见页首统计行）。Android 9 起系统默认禁止明文流量，这类源会导入成功但搜索、阅读失败，遇到就先换用 HTTPS 的源
+- 本仓库分发的两份书源有近一半是明文 `http://`（条数与占比见页首统计行）。阅读已放行明文流量，这些源能正常用，只是传输不加密；想全走 HTTPS 就用导入页的「仅 HTTPS」，或上面带 `-https` 的链接
 - 优先用本页实测过的 HTTPS 地址，来路不明的短链和网盘包不要导
 
 ## 常见问题

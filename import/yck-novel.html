@@ -36,24 +36,37 @@ border-radius:10px;background:var(--card);color:var(--fg)}
 .help li{margin:4px 0}
 .help a{color:var(--acc)}
 .help-alt{margin:8px 0 0;font-size:13px;color:var(--dim)}
+.scope{display:flex;gap:8px;margin:0 0 10px}
+.seg{flex:1;padding:9px 10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--fg);
+font:inherit;font-size:14px;cursor:pointer}
+.seg.active{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+.seg:active{opacity:.85}
+.hint{margin:0 0 18px;font-size:13px;color:var(--dim)}
+.hint code{display:inline;margin:0;padding:0;border:0;background:none;font-size:12px;color:inherit}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
 <h1>YCK 书单（墨辰整理系列 7.1）</h1>
-<p class="lead">这一页只有这一份书源。</p>
+<p class="lead">这一页只有这一份书源；先选导入范围，再点导入。</p>
+<div class="scope" role="group" aria-label="导入范围">
+  <button type="button" class="seg active" data-scope="all" aria-pressed="true">全部（含 HTTP）</button>
+  <button type="button" class="seg" data-scope="https" aria-pressed="false">仅 HTTPS</button>
+</div>
+<p class="hint">「仅 HTTPS」只导入 HTTPS 源，跳过 <code>http://</code> 的源；这些源在「阅读」里也能正常用，只是安全性稍低。</p>
 <div class="card">
   <h2>YCK 书单（墨辰整理系列 7.1）</h2>
-  <p class="meta">233 条 · 2.5 MB · 仅小说</p>
-  <a class="go" href="#" data-src="../sources/yck-novel.json">一键导入「阅读」</a>
+  <p class="meta"><span class="m-all">233 条 · 2.5 MB · 仅小说</span><span class="m-https" hidden>159 条 · 2.0 MB · 仅 HTTPS</span></p>
+  <a class="go" href="#" data-all="../sources/yck-novel.json" data-https="../sources/yck-novel-https.json">一键导入「阅读」</a>
   <div class="fallback">
     <p>按钮没反应就复制下面这条，去 App 里网络导入：</p>
-    <code data-src="../sources/yck-novel.json">../sources/yck-novel.json</code>
+    <code data-all="../sources/yck-novel.json" data-https="../sources/yck-novel-https.json">../sources/yck-novel.json</code>
     <button type="button" class="copy">复制地址</button>
   </div>
 </div>
-<noscript><p class="note">当前浏览器禁用了脚本，上面显示的是相对路径。请把本页地址里的
+<noscript><p class="note">当前浏览器禁用了脚本，上面显示的是全量版相对路径。请把本页地址里的
 <code>import/xxx.html</code> 换成 <code>sources/xxx.json</code> 得到完整地址，
-或直接复制 README 里给出的 raw 地址。</p></noscript>
+或直接复制 README 里给出的 raw 地址（含仅 HTTPS 版）。</p></noscript>
 <div class="help" role="note">
   <p class="help-title">按钮点了没反应？<span>多半是这两种情况</span></p>
   <ul>
@@ -67,6 +80,13 @@ border-radius:10px;background:var(--card);color:var(--fg)}
 // 深链 src 必须写完整地址，按当前页面位置实时算，页面部署到哪都能用
 (function () {
   var q = location.search;
+  var scope = 'all';
+
+  function abs(rel) {
+    var u = new URL(rel, document.baseURI);
+    if (q && !u.search) u.search = q;
+    return u.href;
+  }
 
   function copyText(text) {
     if (navigator.clipboard && window.isSecureContext) {
@@ -90,16 +110,36 @@ border-radius:10px;background:var(--card);color:var(--fg)}
     });
   }
 
-  document.querySelectorAll('[data-src]').forEach(function (el) {
-    var abs = new URL(el.dataset.src, document.baseURI);
-    if (q && !abs.search) abs.search = q;
-    var href = abs.href;
-    if (el.tagName === 'A') {
-      el.href = 'legado://import/bookSource?src=' + encodeURIComponent(href);
-    } else {
-      el.textContent = href;
-    }
+  function apply() {
+    document.querySelectorAll('[data-all]').forEach(function (el) {
+      var href = abs(el.dataset[scope]);
+      if (el.tagName === 'A') {
+        el.href = 'legado://import/bookSource?src=' + encodeURIComponent(href);
+      } else {
+        el.textContent = href;
+      }
+    });
+    document.querySelectorAll('.m-all').forEach(function (el) {
+      el.hidden = scope !== 'all';
+    });
+    document.querySelectorAll('.m-https').forEach(function (el) {
+      el.hidden = scope !== 'https';
+    });
+    document.querySelectorAll('button.seg').forEach(function (btn) {
+      var on = btn.dataset.scope === scope;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
+  document.querySelectorAll('button.seg').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      scope = btn.dataset.scope;
+      apply();
+    });
   });
+
+  apply();
 
   document.querySelectorAll('button.copy').forEach(function (btn) {
     btn.addEventListener('click', function () {
